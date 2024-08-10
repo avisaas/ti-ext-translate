@@ -1,38 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Igniter\Translate;
 
-use Igniter\System\Classes\BaseExtension;
-use Igniter\Translate\Classes\EventRegistry;
-use Illuminate\Support\Facades\Event;
+use Igniter\Translate\AviMarketplace\Admin;
+use Igniter\Translate\AviMarketplace\Setup;
 
-/**
- * Translate Extension Information File
- */
-class Extension extends BaseExtension
+class Extension extends UpstreamExtension
 {
-    public function register()
-    {
-        $this->app->singleton(EventRegistry::class);
+    private bool $aviMarketplaceGated = false;
 
-        Event::listen('admin.form.extendFieldsBefore', function($widget) {
-            resolve(EventRegistry::class)->registerFormFieldReplacements($widget);
-        }, -1);
+    public function __construct($app)
+    {
+        parent::__construct($app);
+
+        $gated = Setup::gated();
+        $this->aviMarketplaceGated = $gated;
+
+        if ($gated) {
+            $this->disabled = true;
+        }
+
+        rescue(fn () => Admin::attach($gated), null, false);
     }
 
-    public function boot()
+    public function register(): void
     {
-        resolve(EventRegistry::class)->bootTranslatableModels();
+        if (!Setup::withholds($this->aviMarketplaceGated)) {
+            parent::register();
+        }
     }
 
-    public function registerFormWidgets(): array
+    public function boot(): void
     {
-        return [
-            \Igniter\Translate\FormWidgets\TRLText::class => ['code' => 'trltext'],
-            \Igniter\Translate\FormWidgets\TRLTextarea::class => ['code' => 'trltextarea'],
-            \Igniter\Translate\FormWidgets\TRLRichEditor::class => ['code' => 'trlricheditor'],
-            \Igniter\Translate\FormWidgets\TRLMarkdownEditor::class => ['code' => 'trlmarkdowneditor'],
-            \Igniter\Translate\FormWidgets\TRLRepeater::class => ['code' => 'trlrepeater'],
-        ];
+        if (method_exists(parent::class, 'boot') && !Setup::withholds($this->aviMarketplaceGated)) {
+            parent::boot();
+        }
     }
 }
