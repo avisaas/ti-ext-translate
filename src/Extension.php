@@ -4,51 +4,38 @@ declare(strict_types=1);
 
 namespace Igniter\Translate;
 
-use Igniter\Admin\Widgets\Form;
-use Igniter\System\Classes\BaseExtension;
-use Igniter\Translate\Classes\EventRegistry;
-use Igniter\Translate\FormWidgets\TRLMarkdownEditor;
-use Igniter\Translate\FormWidgets\TRLRepeater;
-use Igniter\Translate\FormWidgets\TRLRichEditor;
-use Igniter\Translate\FormWidgets\TRLText;
-use Igniter\Translate\FormWidgets\TRLTextarea;
-use Illuminate\Support\Facades\Event;
-use Override;
+use Igniter\Translate\AviMarketplace\Admin;
+use Igniter\Translate\AviMarketplace\Setup;
 
-/**
- * Translate Extension Information File
- */
-class Extension extends BaseExtension
+class Extension extends UpstreamExtension
 {
-    public $singletons = [
-        EventRegistry::class,
-    ];
+    private bool $aviMarketplaceGated = false;
 
-    #[Override]
+    public function __construct($app)
+    {
+        parent::__construct($app);
+
+        $gated = Setup::gated();
+        $this->aviMarketplaceGated = $gated;
+
+        if ($gated) {
+            $this->disabled = true;
+        }
+
+        rescue(fn () => Admin::attach($gated), null, false);
+    }
+
     public function register(): void
     {
-        parent::register();
-
-        Event::listen('admin.form.extendFieldsBefore', function(Form $widget): void {
-            resolve(EventRegistry::class)->registerFormFieldReplacements($widget);
-        });
+        if (!Setup::withholds($this->aviMarketplaceGated)) {
+            parent::register();
+        }
     }
 
-    #[Override]
     public function boot(): void
     {
-        resolve(EventRegistry::class)->bootTranslatableModels();
-    }
-
-    #[Override]
-    public function registerFormWidgets(): array
-    {
-        return [
-            TRLText::class => ['code' => 'trltext'],
-            TRLTextarea::class => ['code' => 'trltextarea'],
-            TRLRichEditor::class => ['code' => 'trlricheditor'],
-            TRLMarkdownEditor::class => ['code' => 'trlmarkdowneditor'],
-            TRLRepeater::class => ['code' => 'trlrepeater'],
-        ];
+        if (method_exists(parent::class, 'boot') && !Setup::withholds($this->aviMarketplaceGated)) {
+            parent::boot();
+        }
     }
 }
